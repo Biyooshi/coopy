@@ -20,7 +20,7 @@ NVM_BIN_DIR="$(ls -d "$HOME"/.nvm/versions/node/v24*/bin 2>/dev/null | sort -V |
 [ -n "$NVM_BIN_DIR" ] && export PATH="$PATH:$NVM_BIN_DIR"
 if ! command -v node >/dev/null 2>&1 && [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; fi
 
-running() { curl -fsS -m 2 "$URL/api/health" 2>/dev/null | grep -q '"app":"Coopy"'; }
+running() { curl -fsS -m 2 "$URL/api/ping" 2>/dev/null | grep -q '"app":"Coopy"'; }
 notify() { command -v notify-send >/dev/null 2>&1 && notify-send -i "$APP_DIR/public/coopy-logo.png" "Coopy" "$1"; echo "$1"; }
 
 case "${1:-start}" in

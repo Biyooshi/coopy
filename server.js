@@ -477,6 +477,7 @@ function readBody(req, limit = 6_000_000) {
 async function handleApi(req, res, url, remote) {
   const method = req.method, p = url.pathname;
 
+  if (p === '/api/ping' && method === 'GET') return sendJSON(res, 200, { ok: true, app: 'Coopy' });
   if (p === '/api/health' && method === 'GET') {
     const names = ['opencode', 'claude', 'codex', 'agy'];
     const found = await Promise.all(names.map(async (n) => { const exe = resolveExe(n); return [n, { found: !!exe, version: await engineVersion(exe) }]; }));
