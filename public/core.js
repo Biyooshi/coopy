@@ -531,9 +531,10 @@ function buildChatPrompt({ project, brief, messages, newUserText }) {
     const prompt = buildPrompt({ project: findProject(b.projectId), brief, task: b.task, format: b.format, instruction: b.instruction, inputText: b.inputText });
     logInfo('ai.run_start', { engine: b.engine, model: modelFor(b.engine, b.model), task: b.task, format: b.format, projectId: b.projectId, briefId: b.briefId || null, promptChars: prompt.length });
     try {
-      const output = await runAI(b.engine || 'opencode', b.model, prompt);
+      const meta = {};
+      const output = await runAI(b.engine || 'opencode', b.model, prompt, meta);
       const run = { id: uid(), projectId: b.projectId || null, briefId: b.briefId || null, task: b.task || 'draft', format: b.format || (brief && NEEDS[brief.need] ? NEEDS[brief.need].format : ''),
-        engine: b.engine, model: modelFor(b.engine, b.model), output: output.slice(0, 60000),
+        engine: b.engine, model: meta.model || modelFor(b.engine, b.model), output: output.slice(0, 60000),
         promptSummary: prompt.slice(0, 600), ms: Date.now() - t1, ts: now() };
       store.aiRuns.push(run); if (store.aiRuns.length > 200) store.aiRuns = store.aiRuns.slice(-200);
       saveStore();

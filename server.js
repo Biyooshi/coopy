@@ -243,20 +243,51 @@ function nvmExe(name) {
 }
 const xdg = (env, fallback) => process.env[env] || path.join(HOME_DIR, fallback);
 
-async function runAI(engine, modelOverride, prompt) {
+async function runOpencode(model, prompt) {
+  const exe = nvmExe('opencode'); if (!exe) throw new Error('CLI opencode tidak ditemukan di mesin ini.');
+  const cwd = prepareSandbox();
+  const env = IS_WIN ? { ...process.env, XDG_CONFIG_HOME: path.join(SANDBOX_DIR, 'config') } : {
+    ...process.env, HOME: path.join(SANDBOX_DIR, 'home'), XDG_CONFIG_HOME: path.join(SANDBOX_DIR, 'config'),
+    XDG_DATA_HOME: xdg('XDG_DATA_HOME', '.local/share'), XDG_STATE_HOME: xdg('XDG_STATE_HOME', '.local/state'), XDG_CACHE_HOME: xdg('XDG_CACHE_HOME', '.cache'),
+    PATH: path.dirname(exe) + path.delimiter + process.env.PATH,
+  };
+  const out = await runProcess(exe, ['run', '--standalone', '--agent', 'coopy', '--archived', ...(model ? ['--model', model] : [])], { stdin: prompt, cwd, env, timeoutMs: 180000 });
+  return out.split('\n').filter(l => !/^\s*>\s+\S+\s+·/.test(l) && !/^! (retrying|agent)/.test(l)).join('\n').trim();
+}
+
+/* Cadangan saat model kena batas, meniru plugin model-router di laptop (plugin itu sengaja tidak dimuat di sandbox). */
+const OPENCODE_ROUTE = ['opencode/deepseek-v4.1-flash-free', 'opencode/hy4-flash-free', 'claude-agent/sonnet', 'claude-agent/haiku',
+  'openai/gpt-5.6-luna', 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/openrouter/free'];
+const LIMITED = /(free usage|usage limit|rate.?limit|quota|out of credits|credit balance|spend limit|spending cap|overloaded|unavailable|capacity|too many requests|not logged in|model not found|kosong)/i;
+const cooldown = new Map();
+
+async function runOpencodeRouted(first, prompt, meta) {
+  const chain = [...new Set([first, ...OPENCODE_ROUTE])].filter(Boolean);
+  const ready = chain.filter(m => !(cooldown.get(m) > Date.now()));
+  const failed = [];
+  for (const m of ready.length ? ready : chain) {
+    try {
+      /* Model Claude lewat CLI claude: di sandbox OpenCode login-nya tidak terbaca. */
+      const out = m.startsWith('claude-agent/') ? await runAI('claude', m.slice('claude-agent/'.length), prompt) : await runOpencode(m, prompt);
+      if (!out) throw new Error('Jawaban kosong');
+      meta.model = m;
+      if (failed.length) logWarn('ai.fallback', { dipakai: m, dilewati: failed.length });
+      return out;
+    } catch (e) {
+      const msg = String(e.message || e);
+      if (!LIMITED.test(msg)) throw e;
+      cooldown.set(m, Date.now() + 30 * 60000);
+      failed.push(`${m}: ${msg.split('\n').pop().slice(0, 120)}`);
+    }
+  }
+  throw new Error('Semua model OpenCode sedang tidak bisa dipakai.\n' + failed.join('\n'));
+}
+
+async function runAI(engine, modelOverride, prompt, meta = {}) {
   const model = modelFor(engine, modelOverride);
   switch (engine) {
-    case 'opencode': {
-      const exe = nvmExe('opencode'); if (!exe) throw new Error('CLI opencode tidak ditemukan di mesin ini.');
-      const cwd = prepareSandbox();
-      const env = IS_WIN ? { ...process.env, XDG_CONFIG_HOME: path.join(SANDBOX_DIR, 'config') } : {
-        ...process.env, HOME: path.join(SANDBOX_DIR, 'home'), XDG_CONFIG_HOME: path.join(SANDBOX_DIR, 'config'),
-        XDG_DATA_HOME: xdg('XDG_DATA_HOME', '.local/share'), XDG_STATE_HOME: xdg('XDG_STATE_HOME', '.local/state'), XDG_CACHE_HOME: xdg('XDG_CACHE_HOME', '.cache'),
-        PATH: path.dirname(exe) + path.delimiter + process.env.PATH,
-      };
-      const out = await runProcess(exe, ['run', '--standalone', '--agent', 'coopy', '--archived', ...(model ? ['--model', model] : [])], { stdin: prompt, cwd, env });
-      return out.split('\n').filter(l => !/^\s*>\s+\S+\s+·/.test(l) && !/^! (retrying|agent)/.test(l)).join('\n').trim();
-    }
+    case 'opencode':
+      return runOpencodeRouted(model, prompt, meta);
     case 'claude': {
       const exe = resolveExe('claude'); if (!exe) throw new Error('CLI claude tidak ditemukan di mesin ini.');
       return runProcess(exe, ['-p', '--output-format', 'text', '--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence',
