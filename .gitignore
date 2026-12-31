@@ -1,0 +1,9 @@
+data/
+.remember/
+*.bak*
+*.orig
+*.log
+.env
+.opencode/
+.claude/
+.playwright-mcp/
