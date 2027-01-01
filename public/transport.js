@@ -2,6 +2,7 @@
 /* Jalur data Coopy. Tiga mode:
    local  : halaman disajikan server.js di laptop, request diteruskan apa adanya.
    bridge : halaman di GitHub Pages, data dan AI memakai Coopy di laptop (kode pairing).
+   app    : jendela coopy-app.py, permintaan diteruskan aplikasi (tanpa kode pairing di halaman).
    browser: laptop tidak terjangkau, data di browser ini, AI lewat OpenRouter atau salin prompt. */
 (function () {
   const LS = { token: 'coopy.pair', url: 'coopy.bridgeUrl', store: 'coopy.store', key: 'coopy.orKey', model: 'coopy.orModel' };
@@ -92,8 +93,19 @@
     catch (e) { return json(500, { ok: false, error: String(e.message || e) }); }
   }
 
+  /* ---------- Aplikasi desktop ---------- */
+  const native = window.webkit?.messageHandlers?.coopy;
+  async function appFetch(path, opts = {}) {
+    const out = JSON.parse(await native.postMessage(JSON.stringify({ path, method: opts.method, body: opts.body ?? null })));
+    return new Response(out.body, { status: out.status, headers: { 'Content-Type': 'application/json' } });
+  }
+
   /* ---------- Pilih mode sekali saat halaman dibuka ---------- */
   async function probe() {
+    if (native && !isLocalPage) {
+      try { if ((await appFetch('/api/ping')).ok) return { mode: 'app' }; } catch { /* lanjut ke mode browser */ }
+      return { mode: 'browser', why: 'Server Coopy di laptop tidak menjawab. Tutup lalu buka lagi aplikasinya.' };
+    }
     if (isLocalPage && !location.hostname.endsWith('.ts.net')) return { mode: 'local' };
     if (!isLocalPage && !get(LS.token)) return { mode: 'browser', why: 'Belum dipasangkan dengan laptop.' };
     try {
@@ -107,11 +119,12 @@
   window.coopyFetch = async (path, opts = {}) => {
     const { mode } = await ready;
     if (mode === 'browser') return browserFetch(path, opts);
+    if (mode === 'app') return appFetch(path, opts);
     return realFetch(bridgeBase() + path, withToken(opts));
   };
 
   /* ---------- Tombol status koneksi ---------- */
-  const LABEL = { local: 'Laptop (lokal)', bridge: 'Tersambung ke laptop', browser: 'Mode browser' };
+  const LABEL = { local: 'Laptop (lokal)', bridge: 'Tersambung ke laptop', app: 'Tersambung ke laptop', browser: 'Mode browser' };
   function openDialog(state) {
     const d = document.createElement('dialog');
     d.className = 'conn-dialog';
@@ -138,7 +151,7 @@
     const slot = document.getElementById('conn-slot');
     if (!slot) return;
     const state = await ready;
-    if (state.mode === 'local' && !location.hostname.endsWith('.ts.net')) return;
+    if ((state.mode === 'local' && !location.hostname.endsWith('.ts.net')) || state.mode === 'app') return;
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'conn-btn conn-' + state.mode; b.textContent = LABEL[state.mode];
     b.onclick = () => openDialog(state);

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Coopy - Cooperation Copywriting (server lokal), launcher Linux.
 # Pakai: ./start.sh        -> jalankan server (bila belum) lalu buka browser
+#        ./start.sh serve  -> jalankan server saja (dipakai coopy-app.py)
 #        ./start.sh stop   -> hentikan server
 #        ./start.sh status -> cek status
 #        ./start.sh pair   -> pasangkan halaman GitHub Pages dengan laptop ini
@@ -45,4 +46,5 @@ if ! running; then
   for _ in $(seq 1 40); do running && break; sleep 0.25; done
   if ! running; then notify "Server Coopy gagal jalan. Cek $OUTLOG"; exit 1; fi
 fi
+[ "${1:-start}" = serve ] && exit 0
 xdg-open "$URL" >/dev/null 2>&1 &
