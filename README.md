@@ -7,8 +7,10 @@ lewat CLI yang sudah login di sini, atau lewat API bila key tersedia.
 
 ## Menjalankan
 
-**Linux (utama, sejak 31-12-2026):** buka **Coopy** dari menu aplikasi atau ikon
-di Desktop. Server jalan di latar belakang lalu browser terbuka. Klik kanan
+**Linux (utama):** buka **Coopy** dari menu aplikasi atau ikon di Desktop.
+Terbuka sebagai aplikasi berjendela sendiri (`coopy-app.py`, WebKitGTK) yang
+memuat versi GitHub Pages, sementara server dan AI jalan di laptop. Tanpa
+internet, aplikasi memakai halaman dari server lokal. Klik kanan
 ikon lalu pilih *Hentikan server Coopy* untuk mematikan. Dari terminal:
 `./start.sh`, `./start.sh status`, `./start.sh stop`. Output server dicatat di
 `data/logs/server-console.log`. CLI AI dicari di `~/.local/bin` lalu PATH

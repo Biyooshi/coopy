@@ -12,6 +12,7 @@ import urllib.request
 import gi
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 gi.require_version("WebKit2", "4.1")
 gi.require_version("JavaScriptCore", "4.1")
 from gi.repository import Gdk, Gio, GLib, Gtk, JavaScriptCore, WebKit2  # noqa: E402
@@ -153,4 +154,5 @@ class Coopy(Gtk.Application):
 
 if __name__ == "__main__":
     GLib.set_prgname("coopy")
+    Gdk.set_program_class("Coopy")
     sys.exit(Coopy().run(sys.argv))
