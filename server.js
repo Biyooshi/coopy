@@ -158,6 +158,7 @@ const maskedSettings = () => ({
   hasOpenRouter: !!(settings.keys && settings.keys.openrouter),
   hasOpenAI: !!(settings.keys && settings.keys.openai),
   hasAnthropic: !!(settings.keys && settings.keys.anthropic),
+  allowAgy: !!settings.allowAgy,
   models: { ...DEFAULT_MODELS, ...(settings.models || {}) },
 });
 
@@ -283,6 +284,18 @@ async function runOpencodeRouted(first, prompt, meta) {
   throw new Error('Semua model OpenCode sedang tidak bisa dipakai.\n' + failed.join('\n'));
 }
 
+async function chatCompletions(url, apiKey, model, prompt, extraHeaders = {}) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, ...extraHeaders },
+    body: JSON.stringify({ model, messages: [{ role: 'system', content: PERSONA }, { role: 'user', content: prompt }], temperature: 0.75 }),
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`HTTP ${r.status}: ${j.error?.message || j.message || JSON.stringify(j).slice(0, 500)}`);
+  return (j.choices && j.choices[0] && j.choices[0].message.content || '').trim();
+}
+
 async function runAI(engine, modelOverride, prompt, meta = {}) {
   const model = modelFor(engine, modelOverride);
   switch (engine) {
@@ -319,11 +332,29 @@ async function runAI(engine, modelOverride, prompt, meta = {}) {
       return chatCompletions('https://openrouter.ai/api/v1/chat/completions', key, model || 'openai/gpt-4o-mini', prompt);
     }
     case 'openai': {
-      const key = settings.keys.openai; if (!key) throw new Error('API key OpenAI belum tersedia. Login ChatGPT di Codex tidak sama dengan API key. Gunakan mesin Codex, atau isi API key di Pengaturan.');
+      const key = settings.keys.openai;
+      if (!key) {
+        if (resolveExe('codex')) {
+          const codexModel = (modelOverride && !/^gpt-4/.test(modelOverride)) ? modelOverride : '';
+          logWarn('ai.route_cli', { from: 'openai', to: 'codex', model: codexModel || 'default' });
+          meta.model = codexModel || modelFor('codex', '');
+          return runAI('codex', codexModel, prompt, meta);
+        }
+        throw new Error('API key OpenAI belum diisi dan CLI Codex tidak ditemukan. Gunakan Codex (login ChatGPT) atau isi API key di Pengaturan.');
+      }
       return chatCompletions('https://api.openai.com/v1/chat/completions', key, model || 'gpt-4o-mini', prompt);
     }
     case 'anthropic': {
-      const key = settings.keys.anthropic; if (!key) throw new Error('API key Anthropic belum tersedia. Gunakan mesin Claude Code, atau isi API key di Pengaturan.');
+      const key = settings.keys.anthropic;
+      if (!key) {
+        if (resolveExe('claude')) {
+          const mapped = /opus/i.test(model) ? 'opus' : /haiku/i.test(model) ? 'haiku' : 'sonnet';
+          logWarn('ai.route_cli', { from: 'anthropic', to: 'claude', model: mapped });
+          meta.model = mapped;
+          return runAI('claude', mapped, prompt, meta);
+        }
+        throw new Error('API key Anthropic belum diisi dan CLI Claude Code tidak ditemukan. Gunakan Claude Code atau isi API key di Pengaturan.');
+      }
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
@@ -511,7 +542,12 @@ async function handleApi(req, res, url, remote) {
   if (p === '/api/ping' && method === 'GET') return sendJSON(res, 200, { ok: true, app: 'Coopy' });
   if (p === '/api/health' && method === 'GET') {
     const names = ['opencode', 'claude', 'codex', 'agy'];
-    const found = await Promise.all(names.map(async (n) => { const exe = resolveExe(n); return [n, { found: !!exe, version: await engineVersion(exe) }]; }));
+    const found = await Promise.all(names.map(async (n) => {
+      const exe = resolveExe(n);
+      const item = { found: !!exe, version: await engineVersion(exe) };
+      if (n === 'agy') item.enabled = !!settings.allowAgy;
+      return [n, item];
+    }));
     return sendJSON(res, 200, { ok: true, time: now(), engines: Object.fromEntries(found), api: maskedSettings(), port: PORT, app: 'Coopy' });
   }
   if (p === '/api/models' && method === 'GET')
